@@ -1,0 +1,2 @@
+import NavigationShell from '../components/layout/NavigationShell';
+export default function Threshold(){return <NavigationShell title="Sacred Threshold" boundary="CRYPTOGRAPHIC GATE — STAGED"><p>Development proof verification has been tested in Node Zero. Production keys, authenticated root publication and a durable authorization API are not connected. External publishing is unavailable.</p></NavigationShell>;}

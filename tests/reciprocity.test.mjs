@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {allocate,quote} from '../lib/reciprocity.mjs';
+const shares=[{id:'architect',bps:5000},{id:'developer',bps:5000}];
+const contract={consent:true,harmReview:'pass',licenseRef:'example-license',contributionRef:'example-contribution',totalCents:101,shares};
+test('conserves every cent and deterministic ties',()=>assert.deepEqual(allocate(101,shares),[{id:'architect',cents:51},{id:'developer',cents:50}]));
+test('rejects invalid shares',()=>{for(const s of [[],[{id:'a',bps:9999}],[{id:'a',bps:5000},{id:'a',bps:5000}]]) assert.throws(()=>allocate(100,s));});
+test('rejects invalid amounts',()=>{for(const n of [-1,0.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1]) assert.throws(()=>allocate(n,shares));});
+test('gate fails closed',()=>{for(const patch of [{consent:false},{harmReview:'unknown'},{licenseRef:''},{contributionRef:''}]) assert.throws(()=>quote({...contract,...patch}));});
+test('quote never claims payment',()=>assert.equal(quote(contract).status,'PROPOSED_NOT_PAID'));
+test('large integer conservation',()=>assert.equal(allocate(Number.MAX_SAFE_INTEGER,shares).reduce((a,b)=>a+b.cents,0),Number.MAX_SAFE_INTEGER));

@@ -9,3 +9,9 @@ test('rejects invalid amounts',()=>{for(const n of [-1,0.5,NaN,Infinity,Number.M
 test('gate fails closed',()=>{for(const patch of [{consent:false},{harmReview:'unknown'},{licenseRef:''},{contributionRef:''}]) assert.throws(()=>quote({...contract,...patch}));});
 test('quote never claims payment',()=>assert.equal(quote(contract).status,'PROPOSED_NOT_PAID'));
 test('large integer conservation',()=>assert.equal(allocate(Number.MAX_SAFE_INTEGER,shares).reduce((a,b)=>a+b.cents,0),Number.MAX_SAFE_INTEGER));
+
+import {creatorSettlement,proposedSettlement} from '../lib/reciprocity.mjs';
+test('80/10/10 with no founder levy',()=>assert.deepEqual(creatorSettlement(1000000,[{id:'artist',bps:10000}]),{contributors:[{id:'artist',cents:800000}],treasury:100000,overhead:100000}));
+test('conservation across zero and fractional pools',()=>{for(let n=0;n<1000;n++){const s=creatorSettlement(n,[{id:'a',bps:3333},{id:'b',bps:3333},{id:'c',bps:3334}]);assert.equal(s.contributors.reduce((a,b)=>a+b.cents,0)+s.treasury+s.overhead,n);}});
+test('proposed settlement denies absent consent',()=>assert.throws(()=>proposedSettlement({...contract,consent:false})));
+test('reserved pool identity denied',()=>assert.throws(()=>creatorSettlement(100,[{id:'treasury',bps:10000}])));

@@ -1,0 +1,71 @@
+name: Chamber persistence
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches:
+      - main
+      - feature/operational-doorway-v01
+      - fix/chamber-persistence-uds
+
+permissions:
+  contents: read
+
+jobs:
+  persistence:
+    name: Chamber persistence release gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      CHAMBER_RELOAD_TRIALS: '100'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Record exact checkout
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          EVIDENCE="$RUNNER_TEMP/chamber-evidence"
+          printf "EVIDENCE=%s\n" "$EVIDENCE" >> "$GITHUB_ENV"
+          mkdir -p "$EVIDENCE"
+          {
+            printf 'Run ID: %s, attempt: %s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            printf 'Checkout SHA: %s\n' "$(git rev-parse HEAD)"
+            printf 'PR head SHA: %s\n' "${PR_HEAD:-not applicable}"
+            printf 'Node: %s\n' "$(node --version)"
+          } | tee "$EVIDENCE/run.txt"
+      - name: Install locked portal and pinned test dependencies
+        run: |
+          npm ci
+          npm install --prefix "$RUNNER_TEMP/chamber-tools" --no-audit --no-fund playwright@1.65.2
+          "$RUNNER_TEMP/chamber-tools/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Build and run the 100-trial release gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build 2>&1 | tee "$EVIDENCE/build.log"
+          npm run start -- --hostname 127.0.0.1 -p 38771 >"$EVIDENCE/server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:38771/chamber; then break; fi
+            if [ "$attempt" = '30' ]; then cat "$EVIDENCE/server.log"; exit 1; fi
+            sleep 1
+          done
+          NODE_PATH="$RUNNER_TEMP/chamber-tools/node_modules" \
+            node tests/chamber-persistence.e2e.cjs 2>&1 | tee "$EVIDENCE/browser.log"
+          cat "$EVIDENCE/run.txt" "$EVIDENCE/browser.log" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Chamber persistence witness
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chamber-persistence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/chamber-evidence
+          if-no-files-found: error
+          retention-days: 30

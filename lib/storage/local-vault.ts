@@ -11,6 +11,7 @@ async function operation<T>(store:Store,mode:IDBTransactionMode,fn:(s:IDBObjectS
  const db=await open();
  try{return await new Promise<T>((resolve,reject)=>{
   const tx=db.transaction(store,mode);const r=fn(tx.objectStore(store));
+  // A request can succeed and its transaction still abort. Only commit resolves.
   tx.oncomplete=()=>resolve(r.result);tx.onabort=()=>reject(tx.error??r.error??Error('Vault transaction aborted'));tx.onerror=()=>reject(tx.error??r.error);
  });}finally{db.close();}
 }
